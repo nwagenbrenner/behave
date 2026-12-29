@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
+<script src="maplibre/maplibre-gl.js"></script>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<style>
+body,#map{margin:0;position:absolute;inset:0;background:#dfe7e5}
+#tip{position:absolute;left:16px;top:16px;background:#193735;color:white;padding:11px 16px;border-radius:6px;font:14px sans-serif;pointer-events:none}
+</style></head>
+<body><div id="map"></div><div id="tip">Starting MapLibre…</div>
+<script>
+const tip=document.getElementById('tip');
+const map=new maplibregl.Map({container:'map',center:[-114,46],zoom:6,renderWorldCopies:false,
+ dragRotate:false,maxPitch:0,style:{version:8,sources:{
+ terrain:{type:'raster',tiles:['https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,
+ attribution:'USGS The National Map'}},
+ layers:[{id:'base',type:'raster',source:'terrain'}]}});
+map.addControl(new maplibregl.NavigationControl({showCompass:false}));
+map.addControl(new maplibregl.ScaleControl());
+map.touchZoomRotate.disableRotation();
+let bridge,area=false,first,marker;
+function corners([w,s,e,n]){return [[w,n],[e,n],[e,s],[w,s]]}
+function outline(id,b,color){
+ const pts=corners(b);
+ const data={type:'Feature',geometry:{type:'LineString',coordinates:pts.concat([pts[0]])}};
+ if(map.getSource(id))map.getSource(id).setData(data);
+ else{
+  map.addSource(id,{type:'geojson',data});
+  map.addLayer({id,type:'line',source:id,paint:{'line-color':color,'line-width':3}});
+ }
+}
+function remove(id){
+ if(map.getLayer(id))map.removeLayer(id);
+ if(map.getSource(id))map.removeSource(id);
+}
+function mode(a){
+ area=a; first=null;
+ if(marker)marker.remove();
+ remove('selection');remove('result');
+ tip.textContent=area?'Click two opposite corners':'Click a point to calculate fire behavior';
+}
+function landscape(b){
+ mode(area);outline('extent',b,'#087869');
+ map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:56,duration:0,maxZoom:17});
+}
+function overlay(b,url){
+ remove('result');
+ map.addSource('result',{type:'image',url,coordinates:corners(b)});
+ map.addLayer({id:'result',type:'raster',source:'result',paint:{'raster-opacity':.78,'raster-resampling':'nearest','raster-fade-duration':0}},'selection');
+}
+function box(a,b){return [Math.min(a.lng,b.lng),Math.min(a.lat,b.lat),Math.max(a.lng,b.lng),Math.max(a.lat,b.lat)]}
+map.once('style.load',()=>new QWebChannel(qt.webChannelTransport,channel=>{
+ bridge=channel.objects.bridge;
+ mode(false);bridge.ready();
+ map.getCanvas().style.cursor='crosshair';
+ map.on('mousemove',e=>{if(first)outline('selection',box(first,e.lngLat),'#cd521a')});
+ map.on('click',e=>{
+  const p=e.lngLat;
+  if(!area){
+   mode(false);marker=new maplibregl.Marker({color:'#ce551c'}).setLngLat(p).addTo(map);
+   bridge.select(p.lng,p.lat,p.lng,p.lat);
+  }else if(!first){
+   mode(true);first=p;tip.textContent='Click the opposite corner';bridge.clear();
+  }else{
+   const b=box(first,p);
+   if(b[0]===b[2]||b[1]===b[3])return;
+   outline('selection',b,'#cd521a');first=null;tip.textContent='Area selected · click to start another';
+   bridge.select(...b);
+  }
+ });
+}));
+</script></body></html>

@@ -1,0 +1,39 @@
+name: Desktop
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtwebengine qtpositioning qtwebchannel'
+          cache: true
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgdal-dev libgl-dev libnss3 libxkbcommon-x11-0 libxcb-cursor0 xvfb
+      - if: runner.os == 'macOS'
+        run: brew install gdal
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install 'gdal[core]:x64-windows'
+          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> $env:GITHUB_ENV
+          "PROJ_DATA=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/share/proj" >> $env:GITHUB_ENV
+          "GDAL_DATA=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/share/gdal" >> $env:GITHUB_ENV
+      - run: cmake -S . -B build -DBEHAVE_GUI=ON -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel 3
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          QTWEBENGINE_CHROMIUM_FLAGS: --ignore-gpu-blocklist
+        run: xvfb-run -a build/src/gui/testDesktop

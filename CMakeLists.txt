@@ -146,57 +146,43 @@ SET(HEADERS
 SOURCE_GROUP("Behave Core Source Files" FILES ${SOURCE})
 SOURCE_GROUP("Behave Core Header Files" FILES ${HEADERS})
 
-IF(TEST_BEHAVE)
-        SET(BOOST_TEST_SOURCE
-            src/testBehave/testBehave.cpp)
-        ADD_EXECUTABLE(testBehave 
-            ${SOURCE}
-            ${BOOST_TEST_SOURCE}
-            ${HEADERS})
-        TARGET_LINK_LIBRARIES(testBehave)
-ENDIF()
+find_package(Threads REQUIRED)
+add_library(behave_grid STATIC ${SOURCE} ${HEADERS} src/behave/fireGrid.cpp src/behave/fireGrid.h)
+target_include_directories(behave_grid PUBLIC src/behave)
+target_link_libraries(behave_grid PUBLIC Threads::Threads)
 
-IF(TEST_MORTALITY)
-    SET(BOOST_TEST_SOURCE
-            src/testMortality/mortality_client.cpp)
-    ADD_EXECUTABLE(testMortality
-            ${SOURCE}
-            ${BOOST_TEST_SOURCE}
-            ${HEADERS})
-    TARGET_LINK_LIBRARIES(testMortality)
-ENDIF()
+function(behave_program target source)
+    add_executable(${target} ${source})
+    target_link_libraries(${target} PRIVATE behave_grid)
+endfunction()
 
-IF(EXAMPLE_APP)
-    ADD_EXECUTABLE(behave 
-        ${SOURCE} 
-        src/behave/client.cpp 
-        ${HEADERS})
-ENDIF()
+if(TEST_BEHAVE)
+    enable_testing()
+    behave_program(testBehave src/testBehave/testBehave.cpp)
+    behave_program(testGrid src/testBehave/testGrid.cpp)
+    add_test(NAME grid COMMAND testGrid)
+    add_test(NAME point COMMAND testBehave)
+endif()
+if(TEST_MORTALITY)
+    behave_program(testMortality src/testMortality/mortality_client.cpp)
+endif()
+if(EXAMPLE_APP)
+    behave_program(behave src/behave/client.cpp)
+endif()
+if(RAWS_BATCH)
+    behave_program(behave-raws-batch src/rawsBatch/behaveRawsBatch.cpp)
+endif()
+if(COMPUTE_SPOT_PILE)
+    behave_program(compute_spot_distance_pile src/spotDistancePile/computePileSpottingDistance.cpp)
+endif()
+if(COMPUTE_SPOT_SURFACE)
+    behave_program(compute_spot_distance_surface src/spotDistanceSurface/computeSurfaceSpottingDistance.cpp)
+endif()
+if(COMPUTE_SPOT_TORCHING_TREES)
+    behave_program(compute_spot_distance_trees src/spotDistanceTorchingTrees/computeTorchingTreesSpottingDistance.cpp)
+endif()
 
-IF(RAWS_BATCH)
-    ADD_EXECUTABLE(behave-raws-batch
-        ${SOURCE}
-        src/rawsBatch/behaveRawsBatch.cpp
-        ${HEADERS})
-ENDIF()
-
-IF(COMPUTE_SPOT_PILE)
-    ADD_EXECUTABLE(compute_spot_distance_pile
-        ${SOURCE}
-        src/spotDistancePile/computePileSpottingDistance.cpp
-        ${HEADERS})
-ENDIF()
-
-IF(COMPUTE_SPOT_SURFACE)
-    ADD_EXECUTABLE(compute_spot_distance_surface
-        ${SOURCE}
-        src/spotDistanceSurface/computeSurfaceSpottingDistance.cpp
-        ${HEADERS})
-ENDIF()
-
-IF(COMPUTE_SPOT_TORCHING_TREES)
-    ADD_EXECUTABLE(compute_spot_distance_trees
-        ${SOURCE}
-        src/spotDistanceTorchingTrees/computeTorchingTreesSpottingDistance.cpp
-        ${HEADERS})
-ENDIF()
+option(BEHAVE_GUI "Build the Qt MapLibre desktop application" OFF)
+if(BEHAVE_GUI)
+    add_subdirectory(src/gui)
+endif()
